@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grid Handoffs — Power Operations &amp; Accountable AI Learning Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Persistent Left Navigation Rail -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">GH</div>
+        <div>
+          <div class="brand-title">Grid Handoffs</div>
+          <div class="brand-sub">Power Ops &amp; Accountable AI</div>
+        </div>
+      </div>
+
+      <div class="scholar-badge">
+        <div class="scholar-name">Shefali Patil · Research &amp; Exec-Ed Hub</div>
+        <div class="scholar-affil">Texas McCombs · Wharton Accountable AI Lab</div>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-item active" data-view="home">
+          <span class="nav-icon">◈</span>
+          <span>Briefing Home</span>
+        </button>
+        <button class="nav-item" data-view="curriculum">
+          <span class="nav-icon">▤</span>
+          <span>Learning Curriculum</span>
+          <span class="nav-pill" id="nav-progress-pill">0/12</span>
+        </button>
+        <button class="nav-item" data-view="news">
+          <span class="nav-icon">◉</span>
+          <span>News &amp; Signals</span>
+          <span class="nav-pill" id="nav-news-pill">6</span>
+        </button>
+        <button class="nav-item" data-view="digest">
+          <span class="nav-icon">✦</span>
+          <span>Weekly Digest &amp; Cases</span>
+        </button>
+        <button class="nav-item" data-view="grant">
+          <span class="nav-icon">⬡</span>
+          <span>Grant &amp; Handoff Map</span>
+        </button>
+        <button class="nav-item" data-view="glossary">
+          <span class="nav-icon">Aa</span>
+          <span>Running Glossary</span>
+          <span class="nav-pill" id="nav-glossary-pill">55</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="scope-box">
+          <div class="scope-label">Active Scope</div>
+          <div class="scope-chips">
+            <span class="chip chip-ercot">ERCOT · TX</span>
+            <span class="chip chip-pjm">PJM · PA</span>
+          </div>
+          <div class="scope-note">Transmission &amp; bulk system ops · Inter-org handoffs first</div>
+        </div>
+        <button class="btn btn-subtle btn-full" id="open-settings-btn">
+          <span>⚙</span> Workspace &amp; Sync Settings
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-only" id="mobile-menu-btn" aria-label="Toggle menu">☰</button>
+          <div class="topbar-breadcrumb" id="topbar-title">Briefing Home</div>
+        </div>
+        <div class="topbar-actions">
+          <button class="explain-trigger" id="open-explain-btn" title="Open Explain This (⌘K / Ctrl+K)">
+            <span class="explain-spark">✦</span>
+            <span>Explain This…</span>
+            <kbd>⌘K</kbd>
+          </button>
+          <button class="sync-pill" id="sync-status-btn" title="Sync status & settings">
+            <span class="sync-dot" id="sync-dot"></span>
+            <span id="sync-label">Checking sync…</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="view-container" id="view-container" tabindex="-1">
+        <!-- Views rendered dynamically by js/app.js -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Slide-Over "Explain This" Drawer -->
+  <div class="drawer-backdrop hidden" id="explain-backdrop"></div>
+  <aside class="drawer hidden" id="explain-drawer" aria-label="Explain This Assistant">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-eyebrow">First-Principles Grid · Rigorous Org Lens</div>
+        <h2 class="drawer-title">Explain This</h2>
+      </div>
+      <button class="icon-btn" id="close-explain-btn" aria-label="Close drawer">✕</button>
+    </div>
+    <div class="drawer-body">
+      <p class="drawer-intro">
+        Ask about any acronym, NERC standard, PJM manual, ERCOT rule, or paste a passage from a FERC report or news article. Explanations stay first-principles on grid physics while preserving organizational and governance depth.
+      </p>
+      <form id="explain-form" class="explain-form">
+        <textarea
+          id="explain-input"
+          rows="3"
+          placeholder="e.g., What is an IROL vs SOL? Or paste a paragraph from a FERC/NERC report or NOGRR…"
+          required
+        ></textarea>
+        <div class="explain-form-row">
+          <div class="quick-prompts">
+            <button type="button" class="mini-chip" data-explain="COM-002 3-part communication vs semantic translation">COM-002</button>
+            <button type="button" class="mini-chip" data-explain="ERCOT Qualified Scheduling Entity (QSE) role in handoffs">ERCOT QSE</button>
+            <button type="button" class="mini-chip" data-explain="Texas SB 6 emergency backup-generation curtailment handoff">Texas SB 6</button>
+            <button type="button" class="mini-chip" data-explain="PJM Manual M-13 vs M-37 emergency authority">PJM M-13/M-37</button>
+          </div>
+          <button type="submit" class="btn btn-primary" id="explain-submit-btn">Explain</button>
+        </div>
+      </form>
+      <div id="explain-result" class="explain-result"></div>
+    </div>
+  </aside>
+
+  <!-- Generic Modal (Settings / Add Article / Add Glossary Term / Add Custom Topic / Passcode) -->
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal" id="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="modal-title">Modal</h3>
+        <button class="icon-btn" id="close-modal-btn" aria-label="Close modal">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

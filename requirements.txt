@@ -1,0 +1,2 @@
+# Zero third-party Python dependencies required.
+# All Vercel serverless functions use Python standard library for instant cold starts and zero dependency drift.
