@@ -59,8 +59,35 @@ SHEFALI_SYSTEM_PROMPT = """You are the research and learning intelligence partne
 # Storage Layer: Upstash Redis (Free Tier) -> Local JSON File Fallback
 # ---------------------------------------------------------------------------
 
+def _get_redis_credentials() -> Tuple[Optional[str], Optional[str]]:
+    """Support Upstash Redis via UPSTASH_REDIS_REST_*, KV_REST_API_*, or any custom Vercel prefix."""
+    pairs = [
+        ("UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"),
+        ("KV_REST_API_URL", "KV_REST_API_TOKEN"),
+    ]
+    for url_key, tok_key in pairs:
+        u = os.environ.get(url_key, "").strip()
+        t = os.environ.get(tok_key, "").strip()
+        if u and t:
+            return u.rstrip("/"), t
+    # Fallback: detect any custom-prefixed Vercel Upstash REST pair (*_REST_API_URL / *_REDIS_REST_URL)
+    for k, v in os.environ.items():
+        if not v:
+            continue
+        if k.endswith("_REST_API_URL"):
+            tok = os.environ.get(k[: -len("_URL")] + "_TOKEN", "").strip()
+            if tok:
+                return v.strip().rstrip("/"), tok
+        elif k.endswith("_REDIS_REST_URL"):
+            tok = os.environ.get(k[: -len("_URL")] + "_TOKEN", "").strip()
+            if tok:
+                return v.strip().rstrip("/"), tok
+    return None, None
+
+
 def get_storage_mode() -> str:
-    if os.environ.get("UPSTASH_REDIS_REST_URL") and os.environ.get("UPSTASH_REDIS_REST_TOKEN"):
+    url, token = _get_redis_credentials()
+    if url and token:
         return "upstash"
     if os.environ.get("VERCEL"):
         return "ephemeral"
@@ -75,8 +102,9 @@ def _local_store_path() -> str:
 
 
 def _upstash_request(command: List[str]) -> Any:
-    url = os.environ["UPSTASH_REDIS_REST_URL"].rstrip("/")
-    token = os.environ["UPSTASH_REDIS_REST_TOKEN"]
+    url, token = _get_redis_credentials()
+    if not url or not token:
+        raise RuntimeError("Redis credentials missing")
     req = urllib.request.Request(
         url,
         data=json.dumps(command).encode("utf-8"),
