@@ -1099,6 +1099,52 @@ button, input, textarea, select {
 .hidden { display: none !important; }
 .mobile-only { display: none; }
 
+/* Full-Screen Passcode Gate */
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: radial-gradient(circle at top left, #1F2D3D, #111923 65%);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.auth-gate-card {
+  width: min(440px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 28px 28px 30px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-gate-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.auth-gate-sub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}
+
+.auth-gate-error {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--mccombs-soft);
+  border: 1px solid var(--mccombs-border);
+  color: var(--mccombs);
+  font-size: 13px;
+  font-weight: 500;
+}
+
 /* Responsive */
 @media (max-width: 1020px) {
   .app-shell { grid-template-columns: 1fr; }

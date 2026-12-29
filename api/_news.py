@@ -35,6 +35,9 @@ def _merge_news(existing: List[Dict[str, Any]], incoming: List[Dict[str, Any]], 
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
+        if not check_passcode(self.headers):
+            send_json(self, 401, {"ok": False, "locked": True, "error": "Passcode required.", "status": system_status()})
+            return
         feed = store_get("news_feed", {"items": [], "lastRefreshedAt": None, "feedErrors": []})
         if not isinstance(feed, dict):
             feed = {"items": [], "lastRefreshedAt": None, "feedErrors": []}

@@ -10,7 +10,31 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Full-Screen Passcode Gate (shown automatically when HUB_PASSCODE is configured) -->
+  <div class="auth-gate hidden" id="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-gate-title">
+    <div class="auth-gate-card">
+      <div class="auth-gate-brand">
+        <div class="brand-mark" aria-hidden="true">GH</div>
+        <div>
+          <div class="eyebrow" style="margin:0">Private Learning &amp; Research Hub</div>
+          <h1 id="auth-gate-title" style="font-size:26px;margin-top:2px">Grid Handoffs</h1>
+        </div>
+      </div>
+      <p class="auth-gate-sub">
+        Prepared for <strong>Shefali Patil</strong> · Texas McCombs &amp; Wharton Accountable AI Lab. Enter the shared passcode to unlock full access, notes, and cloud sync.
+      </p>
+      <form id="auth-gate-form" class="stack-sm">
+        <div class="form-field">
+          <label for="auth-gate-input">Workspace Passcode</label>
+          <input id="auth-gate-input" type="password" autocomplete="current-password" placeholder="Enter passcode…" required />
+        </div>
+        <div id="auth-gate-error" class="auth-gate-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full" id="auth-gate-submit">Unlock Workspace →</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="app-shell hidden" id="app-shell">
     <!-- Persistent Left Navigation Rail -->
     <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
       <div class="brand">

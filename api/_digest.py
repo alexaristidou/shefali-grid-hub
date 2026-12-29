@@ -16,6 +16,9 @@ from api._lib import (
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
+        if not check_passcode(self.headers):
+            send_json(self, 401, {"ok": False, "locked": True, "error": "Passcode required.", "status": system_status()})
+            return
         digest = store_get("weekly_digest", None)
         history = store_get("digest_history", [])
         send_json(

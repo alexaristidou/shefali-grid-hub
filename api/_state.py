@@ -28,6 +28,9 @@ DEFAULT_USER_STATE: Dict[str, Any] = {
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
+        if not check_passcode(self.headers):
+            send_json(self, 401, {"ok": False, "locked": True, "error": "Passcode required.", "status": system_status()})
+            return
         state = store_get("user_state", DEFAULT_USER_STATE)
         if not isinstance(state, dict):
             state = dict(DEFAULT_USER_STATE)

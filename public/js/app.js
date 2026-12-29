@@ -213,6 +213,28 @@ function updateNavPills() {
   document.getElementById('nav-glossary-pill').textContent = String(allGlossaryEntries().length);
 }
 
+function showAuthGate(errorMsg = '') {
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('auth-gate').classList.remove('hidden');
+  const errEl = document.getElementById('auth-gate-error');
+  if (errorMsg) {
+    errEl.textContent = errorMsg;
+    errEl.classList.remove('hidden');
+  } else {
+    errEl.classList.add('hidden');
+  }
+  const input = document.getElementById('auth-gate-input');
+  if (input) {
+    input.value = '';
+    input.focus();
+  }
+}
+
+function hideAuthGate() {
+  document.getElementById('auth-gate').classList.add('hidden');
+  document.getElementById('app-shell').classList.remove('hidden');
+}
+
 async function bootstrapData() {
   const localBackup = loadLocalBackup();
   if (localBackup) {
@@ -220,17 +242,28 @@ async function bootstrapData() {
   }
 
   try {
-    const [stateRes, newsRes, digestRes] = await Promise.all([
-      fetch('/api/state'),
-      fetch('/api/news'),
-      fetch('/api/digest'),
+    const reqOpts = { headers: authHeaders() };
+    const stateRes = await fetch('/api/state', reqOpts);
+
+    if (stateRes.status === 401) {
+      const lockedData = await stateRes.json().catch(() => ({}));
+      if (lockedData.status) app.status = lockedData.status;
+      updateSyncIndicator();
+      showAuthGate(app.passcode ? 'Saved passcode is no longer valid — please re-enter.' : '');
+      return;
+    }
+
+    hideAuthGate();
+
+    const [newsRes, digestRes] = await Promise.all([
+      fetch('/api/news', reqOpts),
+      fetch('/api/digest', reqOpts),
     ]);
 
     if (stateRes.ok) {
       const data = await stateRes.json();
       if (data.status) app.status = data.status;
       if (data.state) {
-        // Use whichever copy is newer (server vs localStorage)
         const serverTs = data.state.updatedAt || '';
         const localTs = app.userState.updatedAt || '';
         if (serverTs >= localTs || app.status.storageMode === 'upstash') {
@@ -252,7 +285,7 @@ async function bootstrapData() {
       if (Array.isArray(data.history)) app.digestHistory = data.history;
     }
   } catch {
-    // Graceful offline / static fallback
+    hideAuthGate();
   }
 
   updateSyncIndicator();
@@ -602,14 +635,11 @@ function openSettingsModal(notice = '') {
 
     ${
       app.status.passcodeRequired
-        ? `<form id="passcode-form" class="stack-sm">
-            <div class="form-field">
-              <label for="passcode-input">Workspace Passcode (to unlock cloud saving &amp; AI refreshes)</label>
-              <input id="passcode-input" type="password" value="${esc(app.passcode)}" placeholder="Enter shared passcode" />
-            </div>
-            <button type="submit" class="btn btn-primary">Verify &amp; Unlock</button>
-          </form>`
-        : `<div style="font-size:13px;color:var(--ink-secondary)">Passcode protection is off (open private-link editing). You can optionally set <code>HUB_PASSCODE</code> in Vercel to require a passcode for edits.</div>`
+        ? `<div class="card card-warm stack-sm">
+            <div style="font-size:13.5px"><strong>Passcode Protection:</strong> Active — your browser is unlocked with full edit &amp; cloud-sync access.</div>
+            <div><button type="button" class="btn btn-outline btn-sm" id="lock-workspace-btn">Lock Workspace Now</button></div>
+          </div>`
+        : `<div style="font-size:13px;color:var(--ink-secondary)">Passcode protection is currently off. Set <code>HUB_PASSCODE</code> in Vercel Environment Variables to require a passcode before viewing or editing.</div>`
     }
 
     <div style="padding-top:12px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:10px">
@@ -622,27 +652,11 @@ function openSettingsModal(notice = '') {
     `
   );
 
-  document.getElementById('passcode-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const val = document.getElementById('passcode-input').value.trim();
-    app.passcode = val;
-    localStorage.setItem(PASSCODE_STORAGE_KEY, val);
-    try {
-      const res = await fetch('/api/state', {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({ action: 'verify_passcode' }),
-      });
-      if (res.ok) {
-        updateSyncIndicator();
-        closeModal();
-        showToast('Workspace unlocked! Your edits will sync automatically.');
-      } else {
-        showToast('Incorrect passcode.');
-      }
-    } catch {
-      showToast('Could not verify passcode.');
-    }
+  document.getElementById('lock-workspace-btn')?.addEventListener('click', () => {
+    app.passcode = '';
+    localStorage.removeItem(PASSCODE_STORAGE_KEY);
+    closeModal();
+    showAuthGate();
   });
 
   document.getElementById('export-state-btn')?.addEventListener('click', () => {
@@ -1855,6 +1869,44 @@ function initShell() {
   document.getElementById('close-modal-btn').addEventListener('click', closeModal);
   document.getElementById('modal-backdrop').addEventListener('click', (e) => {
     if (e.target.id === 'modal-backdrop') closeModal();
+  });
+
+  document.getElementById('auth-gate-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('auth-gate-input');
+    const btn = document.getElementById('auth-gate-submit');
+    const errEl = document.getElementById('auth-gate-error');
+    const candidate = input.value.trim();
+    if (!candidate) return;
+
+    btn.disabled = true;
+    btn.textContent = 'Verifying…';
+    errEl.classList.add('hidden');
+
+    try {
+      const res = await fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Hub-Passcode': candidate },
+        body: JSON.stringify({ action: 'verify_passcode' }),
+      });
+      if (res.ok) {
+        app.passcode = candidate;
+        localStorage.setItem(PASSCODE_STORAGE_KEY, candidate);
+        await bootstrapData();
+        showToast('Workspace unlocked — full edit & cloud sync active.');
+      } else {
+        errEl.textContent = 'Incorrect passcode. Please try again.';
+        errEl.classList.remove('hidden');
+        input.focus();
+        input.select();
+      }
+    } catch {
+      errEl.textContent = 'Could not reach server to verify passcode.';
+      errEl.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Unlock Workspace →';
+    }
   });
 
   // Keyboard shortcut: Cmd/Ctrl + K opens "Explain This", Esc closes overlays
