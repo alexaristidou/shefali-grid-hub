@@ -205,19 +205,90 @@ def read_json_body(handler: Any) -> Dict[str, Any]:
     return json.loads(raw)
 
 
+def _ai_provider() -> Optional[str]:
+    if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+        return "anthropic"
+    if os.environ.get("GEMINI_API_KEY", "").strip():
+        return "gemini"
+    return None
+
+
 def system_status() -> Dict[str, Any]:
+    provider = _ai_provider()
+    model_name = (
+        os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-6")
+        if provider == "anthropic"
+        else os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+        if provider == "gemini"
+        else "built-in-rule-engine"
+    )
     return {
         "storageMode": get_storage_mode(),
-        "aiConfigured": bool(os.environ.get("ANTHROPIC_API_KEY", "").strip()),
+        "aiConfigured": provider is not None,
+        "aiProvider": provider,
         "passcodeRequired": is_passcode_required(),
-        "model": os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-6"),
+        "model": model_name,
         "serverTime": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
 
 
 # ---------------------------------------------------------------------------
-# Anthropic Claude Messages API Client (Zero-Dependency)
+# AI Client: Anthropic Claude OR Free Google Gemini (Zero-Dependency)
 # ---------------------------------------------------------------------------
+
+def _call_gemini(
+    prompt: str,
+    system: str,
+    max_tokens: int = 1600,
+    temperature: float = 0.2,
+) -> Tuple[Optional[str], Optional[str]]:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None, "GEMINI_API_KEY is not configured."
+
+    candidates = [
+        os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+        "gemini-2.0-flash",
+    ]
+    last_err = "Unknown Gemini API error"
+    for model in dict.fromkeys(m for m in candidates if m):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(api_key)}"
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "temperature": temperature,
+                "maxOutputTokens": max_tokens,
+            },
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                parts = (
+                    data.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [])
+                )
+                text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+                if text:
+                    return text, None
+                last_err = "Empty response from Gemini."
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")
+            last_err = f"HTTP {exc.code} ({model}): {err_body[:240]}"
+            if exc.code in (400, 404):
+                continue
+            return None, last_err
+        except Exception as exc:
+            return None, str(exc)
+    return None, last_err
+
 
 def call_claude(
     prompt: str,
@@ -226,10 +297,12 @@ def call_claude(
     max_tokens: int = 1600,
     temperature: float = 0.2,
 ) -> Tuple[Optional[str], Optional[str]]:
-    """Call Anthropic Claude Messages API. Returns (text, error_message)."""
+    """Call Anthropic Claude (or free Google Gemini if GEMINI_API_KEY is set)."""
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not api_key:
-        return None, "ANTHROPIC_API_KEY is not configured."
+        if os.environ.get("GEMINI_API_KEY", "").strip():
+            return _call_gemini(prompt, system=system, max_tokens=max_tokens, temperature=temperature)
+        return None, "No live AI API key configured."
 
     if fast:
         candidates = [
@@ -545,6 +618,7 @@ Return ONLY valid JSON array. Input items:
             })
         else:
             snippet = it.get("rawSnippet") or f"Recent development reported by {it['source']} affecting {it['region']} bulk power operations and governance."
+            flags = _infer_flags_heuristic(it["title"] + " " + snippet)
             results.append({
                 "id": it["id"],
                 "title": it["title"],
@@ -553,11 +627,93 @@ Return ONLY valid JSON array. Input items:
                 "publishedAt": it["publishedAt"],
                 "url": it["url"],
                 "summary": snippet,
-                "whyItMatters": "Connect ANTHROPIC_API_KEY in Vercel to generate tailored grant, exec-ed, and boundary-knowledge annotations automatically.",
-                "flags": _infer_flags_heuristic(it["title"] + " " + snippet),
+                "whyItMatters": _infer_why_it_matters(it["title"], it["region"], flags, it["source"]),
+                "flags": flags,
                 "aiGenerated": False,
             })
     return results
+
+
+def _infer_why_it_matters(title: str, region: str, flags: List[str], source: str) -> str:
+    low = title.lower()
+    if "ai-ops" in flags:
+        return f"Directly tracks AI tools or governance entering {region} grid operations—relevant to Objective 3 handoff experiments and Wharton Accountable AI Lab framing."
+    if "public-records" in flags:
+        return f"Potential primary-source record ({source}) capturing stated expectations or inter-organizational coordination dynamics for Objectives 1 & 2."
+    if any(k in low for k in ("data center", "large load", "sb 6", "co-location", "interconnection")):
+        return f"Highlights the emerging {region} boundary between grid operators, utilities, and hyperscale loads—high-relevance material for McCombs & Wharton exec-ed cases."
+    if "expectations" in flags:
+        return f"Signals shifting regulatory or compliance expectations in {region}—useful for tracing how formal accountability structures shape stated operator expectations (Objective 2)."
+    if "boundary-knowledge" in flags:
+        return f"Illustrates semantic translation or pragmatic conflict across {region} organizational boundaries—aligns with your Transfer vs. Translate/Transform hypothesis."
+    return f"Relevant to inter-organizational coordination and transmission operations in {region}; worth tracking for handoff case studies and executive education."
+
+
+def _build_heuristic_digest(news_items: List[Dict[str, Any]], week_label: str, today: datetime.datetime) -> Dict[str, Any]:
+    """Generate a clean, structured weekly synthesis directly from the latest RSS items without requiring an external LLM key."""
+    ercot_items = [n for n in news_items if "ERCOT" in (n.get("region") or "")]
+    pjm_items = [n for n in news_items if "PJM" in (n.get("region") or "")]
+    ai_items = [n for n in news_items if "ai-ops" in (n.get("flags") or [])]
+    record_items = [n for n in news_items if "public-records" in (n.get("flags") or [])]
+
+    lead = (ai_items or ercot_items or pjm_items or news_items)[0]
+    lead_region = lead.get("region") or "ERCOT / PJM"
+
+    overview = (
+        f"Across {len(news_items)} tracked developments this cycle ({len(ercot_items)} ERCOT/Texas, "
+        f"{len(pjm_items)} PJM/Pennsylvania, and {len(ai_items)} AI-in-operations signals), the central "
+        f"operational pressure remains coordinating bulk reliability across organizational boundaries—"
+        f"highlighted by \"{lead.get('title', 'recent grid governance actions')}\" ({lead.get('source', 'industry monitor')}). "
+        f"Review the flagged items below to spot new public records, shifting role expectations, and emerging exec-ed vignettes."
+    )
+
+    takeaways: List[str] = []
+    if ercot_items:
+        takeaways.append(f"ERCOT / Texas watch: {ercot_items[0]['title']} ({ercot_items[0].get('source', 'ERCOT')}).")
+    if pjm_items:
+        takeaways.append(f"PJM / Pennsylvania watch: {pjm_items[0]['title']} ({pjm_items[0].get('source', 'PJM')}).")
+    if ai_items:
+        takeaways.append(f"AI & OT governance: {ai_items[0]['title']} — inspect where human-in-the-loop authority crosses organizational lines.")
+    if record_items and len(takeaways) < 3:
+        takeaways.append(f"New public record / archive lead: {record_items[0]['title']}.")
+    while len(takeaways) < 3 and len(news_items) > len(takeaways):
+        nxt = news_items[len(takeaways)]
+        takeaways.append(f"{nxt.get('region', 'Grid')} signal: {nxt['title']}.")
+
+    setting = (
+        "ERCOT EEA / Nodal Operating Guide real-time coordination (Texas)"
+        if "ERCOT" in lead_region
+        else "PJM Manual M-13 / M-37 reliability coordination (Pennsylvania & Eastern Interconnect)"
+    )
+
+    return {
+        "weekOf": week_label,
+        "generatedAt": today.isoformat(),
+        "aiGenerated": False,
+        "overview": overview,
+        "keyTakeaways": takeaways[:3],
+        "execEdCase": {
+            "title": f"Boundary Stress-Test: {lead.get('title', 'Grid Handoff Decision')[:68]}",
+            "setting": setting,
+            "protagonists": "ISO/RTO Shift Supervisor, Utility Transmission Operator (TOP) Control Room Lead, and Large-Load / Generation Counterparty.",
+            "scenario": (
+                f"Anchored in this week's headline — \"{lead.get('title')}\" — an automated advisory tool surfaces a pre-packaged operational recommendation "
+                f"under tight time pressure across the ISO-to-utility boundary. While the summary looks syntactically clean, a subtle assumption mismatch "
+                f"(unverified local substation constraint or upstream fuel/curtailment lag) sits inside the recommendation, testing whether boundary-spanners "
+                f"interrogate the handoff or defer silently to the tool."
+            ),
+            "discussionQuestion": (
+                "When an institutional recommendation arrives pre-combined across an organizational boundary during a fast-moving event, "
+                "what formal and informal signals determine whether leaders elaborate and challenge it—or execute without escalation?"
+            ),
+            "cognitiveFlexibilityPrompts": [
+                "Elaborating: Which hidden operational or regulatory assumptions behind the headline do participants unpack first?",
+                "Dimensionalizing: Do executives separate real-time reliability risk, compliance exposure, and counterparty commercial incentives?",
+                "Juxtaposing: How do participants hold conflicting ERCOT/PJM and utility perspectives together before choosing an escalation path?",
+            ],
+            "grantVariationFit": "Objective 3 Fit: Pre-Combined Recommendation vs. Raw Inputs × Inter-Organizational Handoff.",
+        },
+    }
 
 
 def generate_weekly_digest(news_items: List[Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
@@ -603,10 +759,10 @@ Recent news items:
 
     text, err = call_claude(prompt, fast=False, max_tokens=1800, temperature=0.35)
     if err or not text:
-        return None, err or "Failed to generate digest"
+        return _build_heuristic_digest(news_items, week_label, today), None
     parsed = extract_json_block(text)
     if not isinstance(parsed, dict) or not parsed.get("execEdCase"):
-        return None, "Claude returned an unexpected format while generating the digest."
+        return _build_heuristic_digest(news_items, week_label, today), None
     parsed["generatedAt"] = today.isoformat()
     parsed["aiGenerated"] = True
     return parsed, None

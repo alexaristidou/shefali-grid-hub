@@ -402,20 +402,32 @@ function closeExplainDrawer() {
 
 function localFallbackExplain(query) {
   const q = query.toLowerCase();
-  const glossaryHits = allGlossaryEntries().filter(
-    (g) =>
-      g.term.toLowerCase().includes(q) ||
-      q.includes(g.term.toLowerCase()) ||
-      g.fullName.toLowerCase().includes(q) ||
-      g.definition.toLowerCase().includes(q)
-  );
-  const moduleHits = CURRICULUM_MODULES.filter(
-    (m) =>
-      m.title.toLowerCase().includes(q) ||
-      m.summary.toLowerCase().includes(q) ||
-      m.keyTerms.some((t) => q.includes(t.toLowerCase()) || t.toLowerCase().includes(q))
-  );
-  return { glossaryHits: glossaryHits.slice(0, 4), moduleHits: moduleHits.slice(0, 2) };
+  const tokens = q.split(/[^a-z0-9-]+/).filter((w) => w.length >= 3);
+  const scoreText = (text) => {
+    const low = (text || '').toLowerCase();
+    let s = low.includes(q) ? 10 : 0;
+    for (const tok of tokens) {
+      if (low.includes(tok)) s += 2;
+    }
+    return s;
+  };
+  const glossaryHits = allGlossaryEntries()
+    .map((g) => ({ g, s: scoreText(g.term) * 3 + scoreText(g.fullName) * 2 + scoreText(g.definition) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.g);
+  const moduleHits = CURRICULUM_MODULES
+    .map((m) => ({
+      m,
+      s:
+        scoreText(m.title) * 3 +
+        scoreText(m.summary) * 2 +
+        m.keyTerms.reduce((acc, t) => acc + scoreText(t) * 3, 0),
+    }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.m);
+  return { glossaryHits: glossaryHits.slice(0, 4), moduleHits: moduleHits.slice(0, 3) };
 }
 
 async function runExplain(query, context = '') {
@@ -471,16 +483,16 @@ async function runExplain(query, context = '') {
       return;
     }
 
-    // Fallback when ANTHROPIC_API_KEY is not set yet or locked
+    // Fallback when no external AI key is configured or locked
     const fallback = localFallbackExplain(query);
     const reason =
       res.status === 401
-        ? 'Enter your workspace passcode in Settings to run live Claude explanations.'
-        : data.error || 'Connect ANTHROPIC_API_KEY in Vercel to enable live Claude explanations.';
+        ? 'Enter your workspace passcode in Settings to run live AI explanations.'
+        : 'Showing matched definitions and curriculum modules from your hub knowledge base.';
 
     resultEl.innerHTML = `
       <div class="card card-warm stack-sm">
-        <div class="eyebrow">Local Knowledge Match</div>
+        <div class="eyebrow">Hub Knowledge Base Match</div>
         <p style="margin:0;font-size:13px;color:var(--ink-secondary)">${esc(reason)}</p>
         ${
           fallback.glossaryHits.length
@@ -497,7 +509,7 @@ async function runExplain(query, context = '') {
             </div>`
                 )
                 .join('')
-            : `<p style="margin:0;font-size:13.5px">No exact match in the built-in glossary yet. Once <code>ANTHROPIC_API_KEY</code> is added in Vercel (or <code>.env</code> locally), Claude will answer any unfamiliar grid term or pasted FERC/ERCOT passage live here.</p>`
+            : `<p style="margin:0;font-size:13.5px">No direct match in the built-in glossary yet. You can add this term to your Running Glossary or connect a free Gemini or Claude API key in Vercel for open-ended AI explanations.</p>`
         }
         ${
           fallback.moduleHits.length
@@ -580,10 +592,10 @@ function openSettingsModal(notice = '') {
     <div class="card card-warm stack-sm">
       <div class="eyebrow">Live Infrastructure Status</div>
       <div style="font-size:13.5px"><strong>Persistence:</strong> ${esc(storageDesc)}</div>
-      <div style="font-size:13.5px"><strong>Claude AI API:</strong> ${
+      <div style="font-size:13.5px"><strong>Intelligence Engine:</strong> ${
         app.status.aiConfigured
-          ? `Connected (${esc(app.status.model)}) — live Explain This, RSS summaries &amp; weekly digest active.`
-          : 'Not configured yet — set <code>ANTHROPIC_API_KEY</code> in Vercel Environment Variables (or local <code>.env</code>).'
+          ? `Live AI Connected (${esc(app.status.model)}) — dynamic Explain This, RSS summaries &amp; weekly digest active.`
+          : 'Built-in RSS monitor, research signal tagger &amp; weekly digest active (optional: add free <code>GEMINI_API_KEY</code> or <code>ANTHROPIC_API_KEY</code> in Vercel for open-ended LLM explanations).'
       }</div>
       <div style="font-size:13.5px"><strong>Last News Refresh:</strong> ${esc(formatTimeAgo(app.newsLastRefreshedAt))}</div>
     </div>
