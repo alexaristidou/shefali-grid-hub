@@ -13,7 +13,7 @@ from api._lib import (
     store_set,
     system_status,
 )
-from api.news import _merge_news
+from api._news import _merge_news
 
 
 class handler(BaseHTTPRequestHandler):

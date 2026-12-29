@@ -1,0 +1,9 @@
+[project]
+name = "shefali-grid-hub"
+version = "1.0.0"
+description = "Grid Handoffs — Power Operations & Accountable AI Learning Hub"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.vercel]
+entrypoint = "api.index:handler"
